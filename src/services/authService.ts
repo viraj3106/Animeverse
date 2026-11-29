@@ -34,34 +34,49 @@ export class AuthService {
       return demoGuest;
     }
 
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return null;
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', user.id)
+          .single();
 
-    const { data: profile, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', user.id)
-      .single();
+        if (profile) return profile as Profile;
 
-    if (error || !profile) {
-      // Profile might still be generating via trigger, or fallback insert
-      const newProfile = {
-        id: user.id,
-        username: user.user_metadata?.username || `Fighter_${user.id.substring(0, 6)}`,
-        avatar_url: null,
-        is_anonymous: user.is_anonymous || false,
-        total_matches: 0,
-        total_wins: 0,
-        total_losses: 0,
-        total_draws: 0,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      await (supabase.from('profiles') as any).upsert(newProfile);
-      return newProfile as Profile;
+        const newProfile: Profile = {
+          id: user.id,
+          username: user.user_metadata?.username || `Fighter_${user.id.substring(0, 6)}`,
+          avatar_url: null,
+          is_anonymous: user.is_anonymous || false,
+          total_matches: 0,
+          total_wins: 0,
+          total_losses: 0,
+          total_draws: 0,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        };
+        try {
+          await (supabase.from('profiles') as any).upsert(newProfile);
+        } catch {
+          // ignore
+        }
+        return newProfile;
+      }
+    } catch {
+      // Network unreachable or offline
     }
 
-    return profile as Profile;
+    const cached = localStorage.getItem(LOCAL_STORAGE_GUEST_KEY);
+    if (cached) {
+      try {
+        return JSON.parse(cached);
+      } catch {
+        // ignore
+      }
+    }
+    return null;
   }
 
   /**
@@ -87,23 +102,42 @@ export class AuthService {
       return guest;
     }
 
-    const { data, error } = await supabase.auth.signInAnonymously({
-      options: {
-        data: {
-          username: chosenName,
+    try {
+      const { data, error } = await supabase.auth.signInAnonymously({
+        options: {
+          data: {
+            username: chosenName,
+          },
         },
-      },
-    });
+      });
 
-    if (error) {
-      throw new Error(`Anonymous login failed: ${error.message}`);
+      if (!error && data?.user) {
+        const user = data.user;
+        const profile: Profile = {
+          id: user.id,
+          username: chosenName,
+          avatar_url: null,
+          is_anonymous: true,
+          total_matches: 0,
+          total_wins: 0,
+          total_losses: 0,
+          total_draws: 0,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        };
+        try {
+          await (supabase.from('profiles') as any).upsert(profile);
+        } catch {
+          // table might not be migrated yet
+        }
+        return profile;
+      }
+    } catch {
+      // Fall through to resilient guest profile if anonymous auth provider disabled or network offline
     }
 
-    const user = data.user;
-    if (!user) throw new Error('No user returned from anonymous auth');
-
-    const profile: Profile = {
-      id: user.id,
+    const fallbackGuest: Profile = {
+      id: 'guest-' + Math.random().toString(36).substring(2, 9),
       username: chosenName,
       avatar_url: null,
       is_anonymous: true,
@@ -114,9 +148,8 @@ export class AuthService {
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
-
-    await (supabase.from('profiles') as any).upsert(profile);
-    return profile;
+    localStorage.setItem(LOCAL_STORAGE_GUEST_KEY, JSON.stringify(fallbackGuest));
+    return fallbackGuest;
   }
 
   /**
