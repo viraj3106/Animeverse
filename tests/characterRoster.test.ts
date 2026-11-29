@@ -3,15 +3,15 @@ import { CHARACTERS_ROSTER, validateCharacter } from '@/data/characters';
 
 describe('Character Database & Validation Pipeline', () => {
   it('contains approved canonical combatants from all three target universes', () => {
-    expect(CHARACTERS_ROSTER.length).toBeGreaterThanOrEqual(25);
+    expect(CHARACTERS_ROSTER.length).toBeGreaterThanOrEqual(240);
 
     const mha = CHARACTERS_ROSTER.filter((c) => c.anime_series_id === 'mha');
     const jjk = CHARACTERS_ROSTER.filter((c) => c.anime_series_id === 'jjk');
     const ds = CHARACTERS_ROSTER.filter((c) => c.anime_series_id === 'ds');
 
-    expect(mha.length).toBeGreaterThanOrEqual(10);
-    expect(jjk.length).toBeGreaterThanOrEqual(10);
-    expect(ds.length).toBeGreaterThanOrEqual(10);
+    expect(mha.length).toBeGreaterThanOrEqual(100);
+    expect(jjk.length).toBeGreaterThanOrEqual(80);
+    expect(ds.length).toBeGreaterThanOrEqual(60);
   });
 
   it('validates every single character adheres strictly to the 1-100 attribute constraints', () => {
