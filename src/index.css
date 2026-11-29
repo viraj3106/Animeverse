@@ -1,0 +1,66 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+  
+  body {
+    background-color: #090B10;
+    color: #F5F5F5;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+}
+
+/* Custom Arena Scanline & Noise FX */
+.arena-grid-bg {
+  background-image: 
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.arena-radial-p1 {
+  background: radial-gradient(circle at 15% 50%, rgba(69, 167, 255, 0.15) 0%, transparent 60%);
+}
+
+.arena-radial-p2 {
+  background: radial-gradient(circle at 85% 50%, rgba(255, 93, 99, 0.15) 0%, transparent 60%);
+}
+
+.arena-radial-center {
+  background: radial-gradient(circle at 50% 50%, rgba(56, 201, 138, 0.1) 0%, transparent 50%);
+}
+
+/* Glassmorphism & Borders */
+.arena-card {
+  background: rgba(17, 21, 30, 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.arena-card-p1 {
+  background: linear-gradient(135deg, rgba(69, 167, 255, 0.1) 0%, rgba(17, 21, 30, 0.9) 100%);
+  border: 1px solid rgba(69, 167, 255, 0.3);
+}
+
+.arena-card-p2 {
+  background: linear-gradient(225deg, rgba(255, 93, 99, 0.1) 0%, rgba(17, 21, 30, 0.9) 100%);
+  border: 1px solid rgba(255, 93, 99, 0.3);
+}
+
+/* Energy Bars */
+.stat-bar-fill {
+  transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
