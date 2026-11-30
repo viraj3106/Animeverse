@@ -346,42 +346,61 @@ export class MatchService {
   }
 
   /**
-   * Subscribes to match events and state updates.
+   * Subscribes to match events and state updates with realtime and polling fallback.
    */
   static subscribeToMatch(
     matchId: string,
     onStateChange: () => void
   ): () => void {
-    if (!isSupabaseConfigured()) {
-      return () => {};
+    let active = true;
+
+    // Polling fallback to guarantee state updates sync between both combatants
+    const interval = setInterval(() => {
+      if (!active) return;
+      onStateChange();
+    }, 1500);
+
+    let channel: any = null;
+    if (isSupabaseConfigured()) {
+      try {
+        channel = supabase
+          .channel(`match:${matchId}`)
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'matches',
+              filter: `id=eq.${matchId}`,
+            },
+            () => {
+              if (active) onStateChange();
+            }
+          )
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'rounds',
+              filter: `match_id=eq.${matchId}`,
+            },
+            () => {
+              if (active) onStateChange();
+            }
+          )
+          .subscribe();
+      } catch {
+        // channel error
+      }
     }
 
-    const channel = supabase
-      .channel(`match:${matchId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'matches',
-          filter: `id=eq.${matchId}`,
-        },
-        () => onStateChange()
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'rounds',
-          filter: `match_id=eq.${matchId}`,
-        },
-        () => onStateChange()
-      )
-      .subscribe();
-
     return () => {
-      supabase.removeChannel(channel);
+      active = false;
+      clearInterval(interval);
+      if (channel) {
+        supabase.removeChannel(channel);
+      }
     };
   }
 }

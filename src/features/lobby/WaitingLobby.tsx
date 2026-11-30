@@ -54,7 +54,8 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
 
   const copyInviteLink = () => {
     sound.playTick();
-    const url = `${window.location.origin}/?join=${room.room_code}`;
+    const baseUrl = window.location.href.split('?')[0].replace(/\/$/, '');
+    const url = `${baseUrl}/?join=${room.room_code}`;
     navigator.clipboard.writeText(url);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);

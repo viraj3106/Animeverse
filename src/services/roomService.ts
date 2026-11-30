@@ -23,15 +23,17 @@ export class RoomService {
           p_game_mode: gameMode,
         });
 
-        if (!error && data) {
+        if (error) {
+          console.error('Supabase rpc_create_room error:', error);
+        } else if (data) {
           return data as unknown as Room;
         }
-      } catch {
-        // Fall through to resilient local room if remote RPC fails or not yet migrated
+      } catch (err) {
+        console.error('Remote createRoom failed:', err);
       }
     }
 
-    // Local state fallback for initial developer exploration & offline resilience
+    // Local state fallback for offline resilience
     const room: Room = {
       id: 'room-' + Math.random().toString(36).substring(2, 9),
       room_code: this.generateLocalCode(),
@@ -67,35 +69,25 @@ export class RoomService {
           p_room_code: cleanCode,
         });
 
-        if (!error && data) {
+        if (error) {
+          console.error('Supabase rpc_join_room error:', error);
+          throw new Error(error.message || 'Room not found or cannot be joined');
+        }
+
+        if (data) {
           return data as unknown as Room;
         }
-      } catch {
-        // Fall through to local join
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!msg.toLowerCase().includes('fetch') && !msg.toLowerCase().includes('network')) {
+          throw err;
+        }
       }
     }
 
     const roomId = sessionStorage.getItem(`room_code_${cleanCode}`);
     if (!roomId) {
-      // Create an active mock opponent room so developer can test multi-screen joining
-      const opponentId = 'rival-warrior-p1';
-      const room: Room = {
-        id: 'room-' + Math.random().toString(36).substring(2, 9),
-        room_code: cleanCode,
-        created_by: opponentId,
-        game_mode: 'best_of_10',
-        status: 'waiting',
-        player1_id: opponentId,
-        player2_id: profile.id,
-        player1_ready: true,
-        player2_ready: false,
-        current_match_id: null,
-        expires_at: new Date(Date.now() + 4 * 3600 * 1000).toISOString(),
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      sessionStorage.setItem(`room_${room.id}`, JSON.stringify(room));
-      return room;
+      throw new Error(`Room with code "${cleanCode}" was not found. Please verify the code.`);
     }
     const raw = sessionStorage.getItem(`room_${roomId}`);
     if (!raw) throw new Error('Room not found');
@@ -145,47 +137,86 @@ export class RoomService {
   }
 
   /**
-   * Subscribes to Realtime updates for a room.
+   * Subscribes to Realtime updates for a room with automatic polling fallback.
    */
   static subscribeToRoom(
     roomId: string,
     onUpdate: (room: Room) => void
   ): () => void {
-    if (!isSupabaseConfigured()) {
-      // Local polling fallback for testing without Supabase
-      const interval = setInterval(() => {
+    let active = true;
+
+    // 1. Polling fallback every 1200ms so both players always synchronize smoothly
+    const interval = setInterval(async () => {
+      if (!active) return;
+      if (isSupabaseConfigured()) {
+        try {
+          const { data, error } = await supabase
+            .from('rooms')
+            .select('*')
+            .eq('id', roomId)
+            .single();
+          if (!error && data && active) {
+            onUpdate(data as Room);
+          }
+        } catch {
+          // ignore transient poll error
+        }
+      } else {
         const raw = sessionStorage.getItem(`room_${roomId}`);
-        if (raw) {
+        if (raw && active) {
           try {
             onUpdate(JSON.parse(raw));
           } catch {
             // ignore
           }
         }
-      }, 1000);
-      return () => clearInterval(interval);
+      }
+    }, 1200);
+
+    // 2. Initial fetch
+    if (isSupabaseConfigured()) {
+      (async () => {
+        try {
+          const { data } = await supabase.from('rooms').select('*').eq('id', roomId).single();
+          if (data && active) onUpdate(data as Room);
+        } catch {
+          // ignore
+        }
+      })();
     }
 
-    const channel = supabase
-      .channel(`room:${roomId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'rooms',
-          filter: `id=eq.${roomId}`,
-        },
-        (payload) => {
-          if (payload.new) {
-            onUpdate(payload.new as Room);
-          }
-        }
-      )
-      .subscribe();
+    // 3. Supabase Realtime channel
+    let channel: any = null;
+    if (isSupabaseConfigured()) {
+      try {
+        channel = supabase
+          .channel(`room:${roomId}`)
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'rooms',
+              filter: `id=eq.${roomId}`,
+            },
+            (payload) => {
+              if (payload.new && active) {
+                onUpdate(payload.new as Room);
+              }
+            }
+          )
+          .subscribe();
+      } catch {
+        // channel error
+      }
+    }
 
     return () => {
-      supabase.removeChannel(channel);
+      active = false;
+      clearInterval(interval);
+      if (channel) {
+        supabase.removeChannel(channel);
+      }
     };
   }
 }

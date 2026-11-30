@@ -35,7 +35,16 @@ export class AuthService {
     }
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      let { data: { user } } = await supabase.auth.getUser();
+
+      // Automatically authenticate anonymously if no existing session
+      if (!user) {
+        const { data: anonData, error: anonError } = await supabase.auth.signInAnonymously();
+        if (!anonError && anonData?.user) {
+          user = anonData.user;
+        }
+      }
+
       if (user) {
         const { data: profile } = await supabase
           .from('profiles')
@@ -49,7 +58,7 @@ export class AuthService {
           id: user.id,
           username: user.user_metadata?.username || `Fighter_${user.id.substring(0, 6)}`,
           avatar_url: null,
-          is_anonymous: user.is_anonymous || false,
+          is_anonymous: user.is_anonymous ?? true,
           total_matches: 0,
           total_wins: 0,
           total_losses: 0,
