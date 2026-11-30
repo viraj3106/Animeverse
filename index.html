@@ -10,6 +10,19 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Orbitron:wght@600;700;800;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+    <script>
+      window.addEventListener('error', function(e) {
+        console.error('Fatal Script Error:', e);
+        var errEl = document.getElementById('fatal-error-display');
+        if (!errEl && document.body) {
+          errEl = document.createElement('div');
+          errEl.id = 'fatal-error-display';
+          errEl.style = 'position:fixed;bottom:20px;left:20px;right:20px;background:#2a0808;border:2px solid #ff4444;color:#ff9999;padding:16px;border-radius:12px;font-family:monospace;font-size:12px;z-index:99999;word-break:break-all;';
+          document.body.appendChild(errEl);
+          errEl.innerHTML = '<strong>Application Error:</strong> ' + (e.message || (e.error && e.error.message) || 'Script failed to execute');
+        }
+      });
+    </script>
   </head>
   <body class="bg-[#090B10] text-[#F5F5F5] antialiased selection:bg-[#45A7FF] selection:text-black overflow-x-hidden min-h-screen">
     <div id="root"></div>
